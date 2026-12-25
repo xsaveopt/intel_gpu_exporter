@@ -389,7 +389,7 @@
     {"id": 200, "type": "row", "title": "intel_gpu_top fallback", "gridPos": {"x": 0, "y": 138, "w": 24, "h": 1}, "collapsed": true,
       "panels": [
         {
-          "id": 110, "type": "timeseries", "title": "Engine busy ratio",
+          "id": 114, "type": "timeseries", "title": "Engine busy ratio",
           "gridPos": {"x": 0, "y": 139, "w": 12, "h": 8},
           "datasource": {"type": "prometheus", "uid": "${datasource}"},
           "fieldConfig": {"defaults": {"unit": "percent"}},
