@@ -3,9 +3,11 @@ package collector
 import (
 	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -394,4 +396,47 @@ func TestIntelGPUTopConsumeRecoversFromUnbalancedInput(t *testing.T) {
 			t.Fatalf("latest = %+v, want rc6=99 after invalid sample", c.latest)
 		}
 	})
+}
+
+type corruptGPUTopStream struct {
+	remaining int
+	heap      func() uint64
+	before    uint64
+	after     uint64
+}
+
+func (s *corruptGPUTopStream) Read(p []byte) (int, error) {
+	if s.before == 0 {
+		s.before = s.heap()
+		return copy(p, "[\n"), nil
+	}
+	if s.remaining == 0 {
+		s.after = s.heap()
+		return 0, io.EOF
+	}
+	s.remaining--
+	return copy(p, "{\"rc6\":{\"value\":oops}},\n{\"rc6\":{\"value\":7}},\n"), nil
+}
+
+func TestIntelGPUTopConsumeRecoveryKeepsMemoryFlat(t *testing.T) {
+	c := newTestGPUTop(t, "intel_gpu_top")
+	stream := &corruptGPUTopStream{
+		remaining: 3000,
+		heap: func() uint64 {
+			runtime.GC()
+			var m runtime.MemStats
+			runtime.ReadMemStats(&m)
+			return m.HeapAlloc
+		},
+	}
+	c.consume(stream)
+	if stream.after == 0 {
+		t.Fatal("consume stopped before the end of the stream")
+	}
+	if c.latest == nil || c.latest.RC6.Value != 7 {
+		t.Fatalf("latest = %+v, want rc6=7 from the valid samples", c.latest)
+	}
+	if limit := stream.before + 2<<20; stream.after > limit {
+		t.Errorf("heap grew from %d to %d bytes while recovering from corrupt samples", stream.before, stream.after)
+	}
 }

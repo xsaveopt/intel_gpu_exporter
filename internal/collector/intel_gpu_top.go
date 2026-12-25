@@ -2,6 +2,7 @@ package collector
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -156,7 +157,8 @@ func (c *IntelGPUTop) Stop() {
 
 func (c *IntelGPUTop) consume(r io.Reader) {
 	br := bufio.NewReader(r)
-	dec := json.NewDecoder(br)
+	in := &replayReader{r: br}
+	dec := json.NewDecoder(in)
 	array := false
 	for {
 		b, err := br.Peek(1)
@@ -192,7 +194,7 @@ func (c *IntelGPUTop) consume(r io.Reader) {
 				continue
 			}
 			var ok bool
-			dec, br, ok = nextGPUTopDecoder(dec, br, array, recovered)
+			dec, ok = nextGPUTopDecoder(dec, in, array, recovered)
 			if !ok {
 				return
 			}
@@ -207,30 +209,81 @@ func (c *IntelGPUTop) consume(r io.Reader) {
 	}
 }
 
-func nextGPUTopDecoder(dec *json.Decoder, br *bufio.Reader, array, skipFirst bool) (*json.Decoder, *bufio.Reader, bool) {
-	br = bufio.NewReader(io.MultiReader(dec.Buffered(), br))
+type replayReader struct {
+	r       io.Reader
+	pending []byte
+}
+
+func (r *replayReader) Read(p []byte) (int, error) {
+	if len(r.pending) == 0 {
+		return r.r.Read(p)
+	}
+	n := copy(p, r.pending)
+	r.pending = r.pending[n:]
+	if len(r.pending) == 0 {
+		r.pending = nil
+	}
+	return n, nil
+}
+
+func (r *replayReader) unread(src io.Reader) error {
+	b, err := io.ReadAll(src)
+	if err != nil {
+		return err
+	}
+	r.pending = append(b, r.pending...)
+	return nil
+}
+
+func (r *replayReader) readLine() (string, error) {
+	var chunk [4096]byte
+	searched := 0
+	for {
+		if i := bytes.IndexByte(r.pending[searched:], '\n'); i >= 0 {
+			end := searched + i + 1
+			line := string(r.pending[:end])
+			r.pending = r.pending[end:]
+			return line, nil
+		}
+		searched = len(r.pending)
+		n, err := r.r.Read(chunk[:])
+		r.pending = append(r.pending, chunk[:n]...)
+		if err != nil && n == 0 {
+			line := string(r.pending)
+			r.pending = nil
+			return line, err
+		}
+	}
+}
+
+func nextGPUTopDecoder(dec *json.Decoder, in *replayReader, array, skipFirst bool) (*json.Decoder, bool) {
+	if err := in.unread(dec.Buffered()); err != nil {
+		return nil, false
+	}
 	if skipFirst {
-		if _, err := br.ReadString('\n'); err != nil {
-			return nil, nil, false
+		if _, err := in.readLine(); err != nil {
+			return nil, false
 		}
 	}
 	for {
-		line, err := br.ReadString('\n')
+		line, err := in.readLine()
 		candidate := strings.TrimPrefix(line, ",")
 		if strings.HasPrefix(candidate, "{") {
 			if array {
 				candidate = "[" + candidate
 			}
-			br = bufio.NewReader(io.MultiReader(strings.NewReader(candidate), br))
-			dec = json.NewDecoder(br)
+			if err := in.unread(strings.NewReader(candidate)); err != nil {
+				return nil, false
+			}
+			dec = json.NewDecoder(in)
 			if array {
 				_, err = dec.Token()
-				return dec, br, err == nil
+				return dec, err == nil
 			}
-			return dec, br, true
+			return dec, true
 		}
 		if err != nil {
-			return nil, nil, false
+			return nil, false
 		}
 	}
 }
