@@ -52,9 +52,17 @@
     },
     {
       "id": 4, "type": "stat", "title": "fdinfo processes dropped (top-N cap)",
-      "gridPos": {"x": 0, "y": 10, "w": 24, "h": 3},
+      "gridPos": {"x": 0, "y": 10, "w": 12, "h": 3},
       "datasource": {"type": "prometheus", "uid": "${datasource}"},
       "targets": [{"refId": "A", "expr": "intel_gpu_client_dropped_processes", "instant": true}]
+    },
+    {
+      "id": 5, "type": "stat", "title": "GPU runtime state",
+      "description": "While a GPU is suspended, its sysfs, hwmon and PCIe panels repeat the last samples and actual frequency reads 0.",
+      "gridPos": {"x": 12, "y": 10, "w": 12, "h": 3},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"mappings": [{"type": "value", "options": {"0": {"text": "Active", "color": "green"}, "1": {"text": "Suspended", "color": "blue"}}}]}},
+      "targets": [{"refId": "A", "expr": "intel_gpu_runtime_suspended{card=~\"$card\"}", "legendFormat": "{{card}}", "instant": true}]
     },
 
     {"id": 110, "type": "row", "title": "Frequency", "gridPos": {"x": 0, "y": 13, "w": 24, "h": 1}, "collapsed": false},
@@ -200,7 +208,7 @@
     {"id": 150, "type": "row", "title": "Memory", "gridPos": {"x": 0, "y": 79, "w": 24, "h": 1}, "collapsed": false},
     {
       "id": 50, "type": "stat", "title": "VRAM / local memory total",
-      "gridPos": {"x": 0, "y": 80, "w": 12, "h": 6},
+      "gridPos": {"x": 0, "y": 80, "w": 5, "h": 6},
       "datasource": {"type": "prometheus", "uid": "${datasource}"},
       "fieldConfig": {"defaults": {"unit": "bytes"}},
       "targets": [
@@ -209,8 +217,19 @@
       ]
     },
     {
+      "id": 52, "type": "timeseries", "title": "Memory regions: total and free (i915)",
+      "description": "Free is reported for VRAM regions only. It can equal the total on older kernels or when the exporter lacks CAP_PERFMON.",
+      "gridPos": {"x": 5, "y": 80, "w": 9, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "${datasource}"},
+      "fieldConfig": {"defaults": {"unit": "bytes", "min": 0}},
+      "targets": [
+        {"refId": "A", "expr": "intel_gpu_memory_region_total_bytes{card=~\"$card\"}", "legendFormat": "{{card}} {{region}} total"},
+        {"refId": "B", "expr": "intel_gpu_memory_region_free_bytes{card=~\"$card\"}", "legendFormat": "{{card}} {{region}} free"}
+      ]
+    },
+    {
       "id": 51, "type": "table", "title": "Per-client memory (top 20 by resident)",
-      "gridPos": {"x": 12, "y": 80, "w": 12, "h": 6},
+      "gridPos": {"x": 14, "y": 80, "w": 10, "h": 6},
       "datasource": {"type": "prometheus", "uid": "${datasource}"},
       "targets": [{"refId": "A", "expr": "topk(20, sum by (pid, comm, region, pci) (intel_gpu_client_memory_resident_bytes))", "format": "table", "instant": true}]
     },
@@ -235,12 +254,15 @@
       ]
     },
 
-    {"id": 170, "type": "row", "title": "Throttle reasons (xe)", "gridPos": {"x": 0, "y": 91, "w": 24, "h": 1}, "collapsed": false},
+    {"id": 170, "type": "row", "title": "Throttle reasons", "gridPos": {"x": 0, "y": 91, "w": 24, "h": 1}, "collapsed": false},
     {
       "id": 70, "type": "timeseries", "title": "Active throttle reasons",
       "gridPos": {"x": 0, "y": 92, "w": 24, "h": 6},
       "datasource": {"type": "prometheus", "uid": "${datasource}"},
-      "targets": [{"refId": "A", "expr": "intel_gpu_xe_throttle_reason{card=~\"$card\"} > 0", "legendFormat": "{{card}} t{{tile}}g{{gt}} {{reason}}"}]
+      "targets": [
+        {"refId": "A", "expr": "intel_gpu_xe_throttle_reason{card=~\"$card\"} > 0", "legendFormat": "{{card}} t{{tile}}g{{gt}} {{reason}}"},
+        {"refId": "B", "expr": "intel_gpu_i915_throttle_reason{card=~\"$card\"} > 0", "legendFormat": "{{card}}/gt{{gt}} {{reason}}"}
+      ]
     },
 
     {"id": 175, "type": "row", "title": "Utilization & correlations", "gridPos": {"x": 0, "y": 98, "w": 24, "h": 1}, "collapsed": false},

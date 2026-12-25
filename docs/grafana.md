@@ -17,14 +17,14 @@ The exporter is fully scrape-driven. On every `/metrics` request the registry ru
 
 ## Panels
 
-- **Overview** — `intel_gpu_info` inventory table, per-source scrape success + duration, fdinfo top-N drop count.
+- **Overview** — `intel_gpu_info` inventory table, per-source scrape success + duration, fdinfo top-N drop count, whether each GPU is active or suspended.
 - **Frequency** — actual vs requested (i915 + xe), hardware limits (RP0/RPn/min/max).
 - **Power & energy** — PL1 / TDP / crit; power draw derived as `rate(energy)`; voltage and current on separate panels.
 - **Thermal** — temperature and fan tachometer.
 - **Engine utilisation** — PMU engine busy / sema / wait, RC6 (PMU + sysfs fallback), interrupts, awake time, top-N processes by engine time.
-- **Memory** — VRAM/local totals, top-N processes by resident bytes.
+- **Memory** — VRAM/local totals, i915 memory region total and free, top-N processes by resident bytes.
 - **PCIe** — current vs max generation and link width.
-- **Throttle reasons (xe)** — active throttle flags.
+- **Throttle reasons** — active throttle flags (i915 + xe).
 - **Utilization & correlations** — frequency headroom (actual/RP0), power utilization (draw/PL1), engine-busy vs power, temperature vs xe throttle overlay.
 - **Engine config (i915)** *(collapsed)* — heartbeat / preempt / stop / timeslice intervals.
 - **Level Zero / sysman** *(collapsed)* — Data Center GPU metrics: per-sensor temp, RAS errors, memory bandwidth, frequency throttle time.
