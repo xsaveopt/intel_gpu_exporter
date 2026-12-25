@@ -3,6 +3,7 @@ package collector
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -396,6 +397,46 @@ func TestIntelGPUTopConsumeRecoversFromUnbalancedInput(t *testing.T) {
 			t.Fatalf("latest = %+v, want rc6=99 after invalid sample", c.latest)
 		}
 	})
+}
+
+func TestIntelGPUTopConsumeAcceptsSamplesWithoutCommas(t *testing.T) {
+	for name, separator := range map[string]string{
+		"newline":    "\n",
+		"blank_line": "\n\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var logs lockedBuffer
+			c := NewIntelGPUTop("intel_gpu_top", slog.New(slog.NewTextHandler(&logs, nil)))
+			r, w := io.Pipe()
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				c.consume(r)
+			}()
+			t.Cleanup(func() {
+				_ = w.Close()
+				<-done
+			})
+			if _, err := io.WriteString(w, "[\n"); err != nil {
+				t.Fatalf("write opening bracket: %v", err)
+			}
+			for i := 1; i <= 5; i++ {
+				if _, err := fmt.Fprintf(w, "{\n\t\"rc6\": {\n\t\t\"value\": %d\n\t}\n}%s", i, separator); err != nil {
+					t.Fatalf("write sample %d: %v", i, err)
+				}
+				if !waitFor(t, 5*time.Second, func() bool {
+					c.mu.Lock()
+					defer c.mu.Unlock()
+					return c.latest != nil && c.latest.RC6.Value == float64(i)
+				}) {
+					t.Fatalf("sample %d was not stored", i)
+				}
+			}
+			if got := logs.String(); got != "" {
+				t.Errorf("samples without commas logged warnings: %s", got)
+			}
+		})
+	}
 }
 
 type corruptGPUTopStream struct {

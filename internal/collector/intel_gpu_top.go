@@ -178,9 +178,17 @@ func (c *IntelGPUTop) consume(r io.Reader) {
 		break
 	}
 	recovered := false
+	needComma := false
 	for {
 		if array && !dec.More() {
 			return
+		}
+		if array && needComma && missingComma(dec) {
+			if err := in.unread(dec.Buffered()); err != nil {
+				return
+			}
+			dec = json.NewDecoder(in)
+			array = false
 		}
 		var s gpuTopSample
 		if err := dec.Decode(&s); err != nil {
@@ -191,6 +199,7 @@ func (c *IntelGPUTop) consume(r io.Reader) {
 			var typeErr *json.UnmarshalTypeError
 			if errors.As(err, &typeErr) {
 				recovered = false
+				needComma = true
 				continue
 			}
 			var ok bool
@@ -199,13 +208,28 @@ func (c *IntelGPUTop) consume(r io.Reader) {
 				return
 			}
 			recovered = true
+			needComma = false
 			continue
 		}
 		recovered = false
+		needComma = true
 		c.mu.Lock()
 		c.latest = &s
 		c.mu.Unlock()
 		c.last.Store(time.Now().UnixNano())
+	}
+}
+
+func missingComma(dec *json.Decoder) bool {
+	buffered := bufio.NewReader(dec.Buffered())
+	for {
+		b, err := buffered.ReadByte()
+		if err != nil {
+			return false
+		}
+		if !strings.ContainsRune(" \t\r\n", rune(b)) {
+			return b == '{'
+		}
 	}
 }
 
